@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>20 отжиманий</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#fff);
+  --bg2:var(--tg-theme-secondary-bg-color,#f2f2f7);
+  --text:var(--tg-theme-text-color,#000);
+  --hint:var(--tg-theme-hint-color,#8e8e93);
+  --accent:var(--tg-theme-button-color,#007aff);
+  --accent-text:var(--tg-theme-button-text-color,#fff);
+  --green:#34c759;
+  --red:#ff3b30;
+  --sep:rgba(128,128,128,.25);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg2);color:var(--text);
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;height:100%}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 20px;padding-top:max(14px,env(safe-area-inset-top))}
+.tab{display:none}.tab.active{display:block}
+h1{font-size:28px;margin:4px 0 14px;font-weight:700}
+.card{background:var(--bg);border-radius:14px;padding:14px;margin-bottom:14px}
+.cam{position:relative;width:100%;aspect-ratio:3/4;max-height:52vh;background:#000;border-radius:14px;overflow:hidden;margin:0 auto}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.cam .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;text-align:center;padding:20px}
+.counter{text-align:center;margin:14px 0 4px}
+.counter b{font-size:72px;line-height:1;font-weight:800}
+.counter span{font-size:28px;color:var(--hint)}
+.progress{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:8px 0 14px}
+.progress i{display:block;height:100%;width:0;background:var(--green);transition:width .25s}
+.status{text-align:center;color:var(--hint);min-height:22px;font-size:14px}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+button{font:inherit;border:0;border-radius:12px;padding:14px;background:var(--bg);color:var(--accent);font-weight:600}
+button.primary{background:var(--accent);color:var(--accent-text)}
+button.stop{background:var(--red);color:#fff}
+button:active{opacity:.7}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--bg);border-radius:14px;padding:12px 6px;text-align:center}
+.stat b{display:block;font-size:26px}.stat span{font-size:12px;color:var(--hint)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.cal-head button{width:44px;padding:8px;font-size:20px;background:transparent}
+.cal-head strong{text-transform:capitalize;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.grid .dow{font-size:12px;color:var(--hint)}
+.grid .d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:15px}
+.grid .d.done{background:var(--green);color:#fff;font-weight:700}
+.grid .d.today{box-shadow:inset 0 0 0 2px var(--accent)}
+label{display:block;font-size:13px;color:var(--hint);margin:10px 0 6px}
+input[type=time],input[type=date]{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--sep);background:var(--bg2);color:var(--text);min-height:46px}
+.hint{font-size:13px;color:var(--hint);margin:8px 2px}
+nav{display:flex;background:var(--bg);border-top:1px solid var(--sep);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border-radius:0;background:transparent;color:var(--hint);padding:8px 4px 6px;font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button.active{color:var(--accent)}
+nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-80px);background:rgba(30,30,30,.92);color:#fff;
+  padding:10px 16px;border-radius:12px;font-size:14px;transition:transform .3s;z-index:9;max-width:90%;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="app">
+<main>
+  <section id="tab-train" class="tab active">
+    <h1>Тренировка</h1>
+    <div class="cam">
+      <video id="video" playsinline muted autoplay webkit-playsinline></video>
+      <canvas id="overlay"></canvas>
+      <div class="ph" id="ph">Нажмите «Старт» и поставьте телефон так, чтобы были видны плечо, локоть и запястье</div>
+    </div>
+    <div class="counter"><b id="cnt">0</b><span> / 20</span></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="status" id="status">Готово к старту</div>
+    <div class="row" style="margin-top:10px"><button id="btnStart" class="primary">Старт</button></div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnPlus">+1 вручную</button>
+      <button id="btnReset">Сброс</button>
+    </div>
+  </section>
+
+  <section id="tab-cal" class="tab">
+    <h1>Календарь</h1>
+    <div class="stats">
+      <div class="stat"><b id="stStreak">0</b><span>серия дней</span></div>
+      <div class="stat"><b id="stDays">0</b><span>всего дней</span></div>
+      <div class="stat"><b id="stTotal">0</b><span>отжиманий</span></div>
+    </div>
+    <div class="card">
+      <div class="cal-head"><button id="prev">‹</button><strong id="monthTitle"></strong><button id="next">›</button></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <section id="tab-set" class="tab">
+    <h1>Настройки</h1>
+    <div class="card">
+      <label for="time">Время утреннего напоминания (МСК)</label>
+      <input type="time" id="time" value="08:30">
+      <label for="pFrom">Не присылать напоминания С</label>
+      <input type="date" id="pFrom">
+      <label for="pTo">ПО (включительно)</label>
+      <input type="date" id="pTo">
+      <div class="row" style="margin-top:14px">
+        <button id="btnClear">Очистить паузу</button>
+      </div>
+    </div>
+    <button class="primary" id="btnSave" style="width:100%">Сохранить настройки</button>
+    <p class="hint">Для передачи настроек боту откройте приложение кнопкой клавиатуры «💪 Открыть тренировку» (после /start). После сохранения окно закроется.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="train" class="active">
+    <svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Тренировка</button>
+  <button data-tab="cal">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Календарь</button>
+  <button data-tab="set">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Настройки</button>
+</nav>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const tg = window.Telegram && window.Telegram.WebApp;
+try { tg && tg.ready(); tg && tg.expand(); } catch(e) {}
+
+const GOAL = 20, DOWN_ANGLE = 95, UP_ANGLE = 150;
+const POSE_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const haptic = (kind, v) => { try { tg && tg.HapticFeedback && tg.HapticFeedback[kind](v); } catch(e) {} };
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+/* ---------- Storage: Telegram CloudStorage + localStorage fallback ---------- */
+const cloudOK = () => !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
+const withTimeout = (p, ms = 4000) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+
+function cloudSet(k, v) {
+  try { localStorage.setItem(k, v); } catch(e) {}
+  if (!cloudOK()) return Promise.resolve();
+  return withTimeout(new Promise(res => { try { tg.CloudStorage.setItem(k, v, () => res()); } catch(e) { res(); } }));
+}
+async function loadAll() {
+  const out = {};
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === "settings" || k.startsWith("m_")) out[k] = localStorage.getItem(k); } } catch(e) {}
+  if (cloudOK()) {
+    const keys = await withTimeout(new Promise(res => { try { tg.CloudStorage.getKeys((e, k) => res(e ? [] : k)); } catch(e) { res([]); } }));
+    const wanted = (keys || []).filter(k => k === "settings" || k.startsWith("m_"));
+    if (wanted.length) {
+      const vals = await withTimeout(new Promise(res => { try { tg.CloudStorage.getItems(wanted, (e, v) => res(e ? {} : v)); } catch(e) { res({}); } }));
+      Object.assign(out, vals || {});
+    }
+  }
+  return out;
+}
+
+/* ---------- Data: done[YYYY-MM-DD] = count ---------- */
+let done = {};
+const monthKey = ds => "m_" + ds.slice(0, 7);
+function parseAll(raw) {
+  done = {};
+  for (const k in raw) {
+    if (!k.startsWith("m_")) continue;
+    try {
+      const obj = JSON.parse(raw[k]);
+      for (const day in obj) done[`${k.slice(2)}-${day}`] = Number(obj[day]) || GOAL;
+    } catch(e) {}
+  }
+}
+async function saveDay(ds, count) {
+  done[ds] = Math.max(done[ds] || 0, count);
+  const mk = monthKey(ds), prefix = ds.slice(0, 7), obj = {};
+  for (const d in done) if (d.startsWith(prefix)) obj[d.slice(8)] = done[d];
+  await cloudSet(mk, JSON.stringify(obj));
+}
+
+/* ---------- Tabs ---------- */
+function showTab(name) {
+  if (name !== "train" && running) stopCamera();
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + name));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "cal") renderCalendar();
+  haptic("selectionChanged");
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- Speech ---------- */
+let ruVoice = null;
+function pickVoice() {
+  try { const v = speechSynthesis.getVoices(); ruVoice = v.find(x => /^ru/i.test(x.lang)) || null; } catch(e) {}
+}
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch(e) {}
+function say(text) {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ru-RU"; if (ruVoice) u.voice = ruVoice; u.rate = 1.05;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch(e) {}
+}
+function unlockSpeech() { // iOS: first utterance must come from a user gesture
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "ru-RU"; speechSynthesis.speak(u); } catch(e) {}
+}
+
+/* ---------- Counter ---------- */
+let count = 0, stage = "up", finished = false;
+function renderCount() {
+  $("cnt").textContent = count;
+  $("bar").style.width = Math.min(100, count / GOAL * 100) + "%";
+}
+function addRep() {
+  if (finished) return;
+  count++; renderCount(); haptic("impactOccurred", "medium");
+  if (count >= GOAL) return finish();
+  say(String(count));
+}
+async function finish() {
+  finished = true; stopCamera();
+  haptic("notificationOccurred", "success");
+  say("Отлично! Двадцать отжиманий выполнено. Поздравляю!");
+  $("status").textContent = "Готово! Цель выполнена 🎉";
+  await saveDay(fmt(new Date()), count);
+  toast("Сохранено! Так держать 💪");
+  setTimeout(() => showTab("cal"), 600);
+}
+$("btnPlus").onclick = () => { unlockSpeech(); addRep(); };
+$("btnReset").onclick = () => { count = 0; stage = "up"; finished = false; renderCount(); $("status").textContent = running ? "Счёт сброшен" : "Готово к старту"; haptic("impactOccurred", "light"); };
+
+/* ---------- Camera + MediaPipe Pose ---------- */
+const video = $("video"), canvas = $("overlay"), ctx = canvas.getContext("2d");
+let pose = null, stream = null, running = false, angleEMA = null;
+
+function angle(a, b, c, ar) { // angle at b, correcting for aspect ratio
+  const v1 = [(a.x - b.x) * ar, a.y - b.y], v2 = [(c.x - b.x) * ar, c.y - b.y];
+  const dot = v1[0]*v2[0] + v1[1]*v2[1], m = Math.hypot(...v1) * Math.hypot(...v2);
+  if (!m) return null;
+  return Math.acos(Math.max(-1, Math.min(1, dot / m))) * 180 / Math.PI;
+}
+
+function onResults(res) {
+  if (!running) return;
+  const w = video.videoWidth, h = video.videoHeight;
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+  ctx.clearRect(0, 0, w, h);
+  const lm = res.poseLandmarks;
+  if (!lm) { $("status").textContent = "Не вижу вас — отодвиньте телефон"; return; }
+  const arms = [[11,13,15],[12,14,16]], angles = [];
+  for (const [s,e,wr] of arms) {
+    const vis = Math.min(lm[s].visibility ?? 0, lm[e].visibility ?? 0, lm[wr].visibility ?? 0);
+    if (vis < 0.5) continue;
+    const a = angle(lm[s], lm[e], lm[wr], w / h);
+    if (a == null) continue;
+    angles.push(a);
+    ctx.strokeStyle = "#34c759"; ctx.fillStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(lm[s].x*w, lm[s].y*h); ctx.lineTo(lm[e].x*w, lm[e].y*h); ctx.lineTo(lm[wr].x*w, lm[wr].y*h); ctx.stroke();
+    for (const p of [lm[s], lm[e], lm[wr]]) { ctx.beginPath(); ctx.arc(p.x*w, p.y*h, 6, 0, 7); ctx.fill(); }
+  }
+  if (!angles.length) { $("status").textContent = "Руки не видны"; return; }
+  const cur = angles.reduce((x, y) => x + y, 0) / angles.length;
+  angleEMA = angleEMA == null ? cur : angleEMA * 0.6 + cur * 0.4;
+  $("status").textContent = `Угол локтя: ${Math.round(angleEMA)}° · ${stage === "up" ? "вверху" : "внизу"}`;
+  if (stage === "up" && angleEMA < DOWN_ANGLE) stage = "down";
+  else if (stage === "down" && angleEMA > UP_ANGLE) { stage = "up"; addRep(); }
+}
+
+async function frameLoop() {
+  while (running) {
+    if (video.readyState >= 2) { try { await pose.send({ image: video }); } catch(e) { /* skip frame */ } }
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
+
+async function startCamera() {
+  unlockSpeech();
+  if (finished) { count = 0; finished = false; renderCount(); }
+  if (typeof Pose === "undefined") { toast("MediaPipe не загрузился — проверьте интернет"); return; }
+  $("status").textContent = "Запускаю камеру…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  } catch(e) {
+    $("status").textContent = "Нет доступа к камере. Разрешите её в настройках.";
+    toast("Камера недоступна"); return;
+  }
+  video.srcObject = stream;
+  try { await video.play(); } catch(e) {}
+  $("ph").style.display = "none";
+  if (!pose) {
+    pose = new Pose({ locateFile: f => POSE_CDN + f });
+    pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    pose.onResults(onResults);
+    $("status").textContent = "Загружаю модель…";
+  }
+  running = true; stage = "up"; angleEMA = null;
+  $("btnStart").textContent = "Стоп"; $("btnStart").className = "stop";
+  frameLoop();
+}
+function stopCamera() {
+  running = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null; ctx.clearRect(0, 0, canvas.width, canvas.height);
+  $("ph").style.display = "flex";
+  $("btnStart").textContent = "Старт"; $("btnStart").className = "primary";
+  if (!finished) $("status").textContent = "Остановлено";
+}
+$("btnStart").onclick = () => running ? stopCamera() : startCamera();
+document.addEventListener("visibilitychange", () => { if (document.hidden && running) stopCamera(); });
+
+/* ---------- Calendar ---------- */
+let viewY, viewM;
+function renderCalendar() {
+  const today = fmt(new Date());
+  $("monthTitle").textContent = new Date(viewY, viewM, 1).toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+  const first = (new Date(viewY, viewM, 1).getDay() + 6) % 7, days = new Date(viewY, viewM + 1, 0).getDate();
+  let html = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d => `<div class="dow">${d}</div>`).join("");
+  for (let i = 0; i < first; i++) html += "<div></div>";
+  for (let d = 1; d <= days; d++) {
+    const ds = `${viewY}-${pad(viewM+1)}-${pad(d)}`;
+    html += `<div class="d${done[ds] ? " done" : ""}${ds === today ? " today" : ""}">${d}</div>`;
+  }
+  $("grid").innerHTML = html;
+  // stats
+  const dates = Object.keys(done);
+  $("stDays").textContent = dates.length;
+  $("stTotal").textContent = dates.reduce((s, k) => s + done[k], 0);
+  let cur = new Date(); cur.setHours(12);
+  if (!done[fmt(cur)]) cur.setDate(cur.getDate() - 1);
+  let streak = 0;
+  while (done[fmt(cur)]) { streak++; cur.setDate(cur.getDate() - 1); }
+  $("stStreak").textContent = streak;
+}
+function shiftMonth(n) { const d = new Date(viewY, viewM + n, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCalendar(); haptic("selectionChanged"); }
+$("prev").onclick = () => shiftMonth(-1);
+$("next").onclick = () => shiftMonth(1);
+
+/* ---------- Settings ---------- */
+function loadSettings(raw) {
+  try {
+    const s = JSON.parse(raw.settings || "{}");
+    if (/^\d{2}:\d{2}$/.test(s.remind_time)) $("time").value = s.remind_time;
+    $("pFrom").value = s.pause_start || ""; $("pTo").value = s.pause_end || "";
+  } catch(e) {}
+}
+$("btnClear").onclick = () => { $("pFrom").value = ""; $("pTo").value = ""; haptic("impactOccurred", "light"); };
+$("btnSave").onclick = async () => {
+  let from = $("pFrom").value || null, to = $("pTo").value || null;
+  if (from && !to) to = from;
+  if (to && !from) from = to;
+  if (from && to && from > to) [from, to] = [to, from];
+  $("pFrom").value = from || ""; $("pTo").value = to || "";
+  const payload = { remind_time: $("time").value || "08:30", pause_start: from, pause_end: to };
+  const json = JSON.stringify(payload);
+  await cloudSet("settings", json);
+  haptic("notificationOccurred", "success");
+  if (tg && tg.sendData && tg.initDataUnsafe && !tg.initDataUnsafe.query_id) {
+    try { tg.sendData(json); return; } catch(e) {}
+  }
+  toast("Сохранено в приложении. Чтобы бот получил настройки, откройте Mini App кнопкой клавиатуры из /start");
+};
+
+/* ---------- Init ---------- */
+(async function init() {
+  const n = new Date(); viewY = n.getFullYear(); viewM = n.getMonth();
+  renderCount();
+  const raw = await loadAll();
+  parseAll(raw); loadSettings(raw); renderCalendar();
+})();
+</script>
+</body>
+</html>
