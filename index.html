@@ -26,6 +26,10 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 2
 .tab{display:none}.tab.active{display:block}
 h1{font-size:28px;margin:4px 0 14px;font-weight:700}
 .card{background:var(--bg);border-radius:14px;padding:14px;margin-bottom:14px}
+.seg{display:flex;background:rgba(128,128,128,.18);border-radius:10px;padding:2px;margin-bottom:10px}
+.seg button{flex:1;padding:9px 6px;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:15px}
+.seg button.active{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.tip{font-size:13px;color:var(--hint);text-align:center;margin:0 4px 10px}
 .cam{position:relative;width:100%;aspect-ratio:3/4;max-height:52vh;background:#000;border-radius:14px;overflow:hidden;margin:0 auto}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
 .cam .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;text-align:center;padding:20px}
@@ -50,7 +54,9 @@ button:active{opacity:.7}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
 .grid .dow{font-size:12px;color:var(--hint)}
 .grid .d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:15px}
-.grid .d.done{background:var(--green);color:#fff;font-weight:700}
+.grid .d.any{color:#fff;font-weight:700}
+.legend{display:flex;justify-content:center;gap:16px;margin-top:12px;font-size:13px;color:var(--hint)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
 .grid .d.today{box-shadow:inset 0 0 0 2px var(--accent)}
 label{display:block;font-size:13px;color:var(--hint);margin:10px 0 6px}
 input[type=time],input[type=date]{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--sep);background:var(--bg2);color:var(--text);min-height:46px}
@@ -68,11 +74,16 @@ nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;st
 <div id="app">
 <main>
   <section id="tab-train" class="tab active">
-    <h1>Тренировка</h1>
+    <h1 id="title">Отжимания</h1>
+    <div class="seg" id="modeSeg">
+      <button data-mode="pushups" class="active">💪 Отжимания</button>
+      <button data-mode="abs">🔥 Пресс</button>
+    </div>
+    <p class="tip" id="tip"></p>
     <div class="cam">
       <video id="video" playsinline muted autoplay webkit-playsinline></video>
       <canvas id="overlay"></canvas>
-      <div class="ph" id="ph">Нажмите «Старт» и поставьте телефон так, чтобы были видны плечо, локоть и запястье</div>
+      <div class="ph" id="ph">Нажмите «Старт»</div>
     </div>
     <div class="counter"><b id="cnt">0</b><span> / 20</span></div>
     <div class="progress"><i id="bar"></i></div>
@@ -87,13 +98,14 @@ nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;st
   <section id="tab-cal" class="tab">
     <h1>Календарь</h1>
     <div class="stats">
-      <div class="stat"><b id="stStreak">0</b><span>серия дней</span></div>
-      <div class="stat"><b id="stDays">0</b><span>всего дней</span></div>
-      <div class="stat"><b id="stTotal">0</b><span>отжиманий</span></div>
+      <div class="stat"><b id="stStreak">0</b><span>Дней подряд</span></div>
+      <div class="stat"><b id="stPush">0</b><span>Всего отжиманий</span></div>
+      <div class="stat"><b id="stAbs">0</b><span>Всего на пресс</span></div>
     </div>
     <div class="card">
       <div class="cal-head"><button id="prev">‹</button><strong id="monthTitle"></strong><button id="next">›</button></div>
       <div class="grid" id="grid"></div>
+      <div class="legend"><span><i style="background:#34c759"></i>Зелёный — отжимания</span><span><i style="background:#ff9500"></i>Оранжевый — пресс</span></div>
     </div>
   </section>
 
@@ -131,7 +143,20 @@ nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;st
 const tg = window.Telegram && window.Telegram.WebApp;
 try { tg && tg.ready(); tg && tg.expand(); } catch(e) {}
 
-const GOAL = 20, DOWN_ANGLE = 95, UP_ANGLE = 150;
+const GOAL = 20;
+// Отжимания: угол в локте (плечо-локоть-запястье)
+const PUSH_DOWN_ANGLE = 95, PUSH_UP_ANGLE = 150;
+// Пресс: угол в тазобедренном суставе (плечо-бедро-колено)
+const ABS_LYING_ANGLE = 135;   // лёжа на полу: угол больше
+const ABS_CRUNCH_ANGLE = 75;   // скручивание к коленям: угол меньше
+const COLOR_PUSH = "#34c759", COLOR_ABS = "#ff9500";
+const MODES = {
+  pushups: { title: "Отжимания", tip: "Поставьте телефон сбоку на пол, чтобы было видно руки",
+             done: "Отлично! Двадцать отжиманий выполнено. Поздравляю!", color: COLOR_PUSH },
+  abs:     { title: "Пресс", tip: "Поставьте телефон сбоку на пол, чтобы в кадре был корпус и согнутые колени",
+             done: "Отлично! Двадцать подъёмов на пресс выполнено. Поздравляю!", color: COLOR_ABS }
+};
+let mode = "pushups";
 const POSE_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -147,6 +172,8 @@ function toast(msg) {
 /* ---------- Storage: Telegram CloudStorage + localStorage fallback ---------- */
 const cloudOK = () => !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
 const withTimeout = (p, ms = 4000) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isDataKey = k => k === "settings" || k.startsWith("m_") || DATE_RE.test(k) || k === "done" || k === "dates";
 
 function cloudSet(k, v) {
   try { localStorage.setItem(k, v); } catch(e) {}
@@ -155,36 +182,69 @@ function cloudSet(k, v) {
 }
 async function loadAll() {
   const out = {};
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === "settings" || k.startsWith("m_")) out[k] = localStorage.getItem(k); } } catch(e) {}
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isDataKey(k)) out[k] = localStorage.getItem(k); } } catch(e) {}
   if (cloudOK()) {
     const keys = await withTimeout(new Promise(res => { try { tg.CloudStorage.getKeys((e, k) => res(e ? [] : k)); } catch(e) { res([]); } }));
-    const wanted = (keys || []).filter(k => k === "settings" || k.startsWith("m_"));
-    if (wanted.length) {
-      const vals = await withTimeout(new Promise(res => { try { tg.CloudStorage.getItems(wanted, (e, v) => res(e ? {} : v)); } catch(e) { res({}); } }));
+    const wanted = (keys || []).filter(isDataKey);
+    for (let i = 0; i < wanted.length; i += 50) { // пачками, на случай большого числа ключей
+      const part = wanted.slice(i, i + 50);
+      const vals = await withTimeout(new Promise(res => { try { tg.CloudStorage.getItems(part, (e, v) => res(e ? {} : v)); } catch(e) { res({}); } }));
       Object.assign(out, vals || {});
     }
   }
   return out;
 }
 
-/* ---------- Data: done[YYYY-MM-DD] = count ---------- */
+/* ---------- Data: done["YYYY-MM-DD"] = { pushups: bool, abs: bool } ---------- */
 let done = {};
 const monthKey = ds => "m_" + ds.slice(0, 7);
+
+function addDay(ds, val) { // val: объект нового формата ИЛИ старая запись (число / true / строка)
+  if (!DATE_RE.test(ds) || !val) return false;
+  let p, a, legacy = true;
+  if (typeof val === "object") {
+    p = !!(val.pushups ?? val.p); a = !!(val.abs ?? val.a);
+    legacy = false;
+  } else { p = true; a = false; } // старый формат = выполнены отжимания
+  if (!p && !a) return false;
+  const cur = done[ds] || (done[ds] = { pushups: false, abs: false });
+  cur.pushups = cur.pushups || p; cur.abs = cur.abs || a;
+  return legacy;
+}
 function parseAll(raw) {
-  done = {};
+  done = {}; let migrated = false;
   for (const k in raw) {
-    if (!k.startsWith("m_")) continue;
+    const v = raw[k];
     try {
-      const obj = JSON.parse(raw[k]);
-      for (const day in obj) done[`${k.slice(2)}-${day}`] = Number(obj[day]) || GOAL;
+      if (k.startsWith("m_")) {
+        const obj = JSON.parse(v);
+        for (const day in obj) if (addDay(`${k.slice(2)}-${pad(Number(day))}`, obj[day])) migrated = true;
+      } else if (DATE_RE.test(k)) {
+        let val = v; try { val = JSON.parse(v); } catch(e) {}
+        if (addDay(k, val === "" ? null : val)) migrated = true;
+      } else if (k === "done" || k === "dates") {
+        const obj = JSON.parse(v);
+        if (Array.isArray(obj)) obj.forEach(d => { if (addDay(String(d), true)) migrated = true; });
+        else for (const d in obj) if (addDay(d, obj[d])) migrated = true;
+      }
     } catch(e) {}
   }
+  return migrated;
 }
-async function saveDay(ds, count) {
-  done[ds] = Math.max(done[ds] || 0, count);
-  const mk = monthKey(ds), prefix = ds.slice(0, 7), obj = {};
-  for (const d in done) if (d.startsWith(prefix)) obj[d.slice(8)] = done[d];
-  await cloudSet(mk, JSON.stringify(obj));
+function monthPayload(prefix) {
+  const obj = {};
+  for (const d in done) if (d.startsWith(prefix)) obj[d.slice(8)] = { pushups: done[d].pushups, abs: done[d].abs };
+  return JSON.stringify(obj);
+}
+async function persistMonth(prefix) { await cloudSet("m_" + prefix, monthPayload(prefix)); }
+async function persistAll() {
+  const months = [...new Set(Object.keys(done).map(d => d.slice(0, 7)))];
+  for (const m of months) await persistMonth(m);
+}
+async function saveDay(ds, which) {
+  const cur = done[ds] || (done[ds] = { pushups: false, abs: false });
+  cur[which] = true;
+  await persistMonth(ds.slice(0, 7));
 }
 
 /* ---------- Tabs ---------- */
@@ -216,10 +276,27 @@ function unlockSpeech() { // iOS: first utterance must come from a user gesture
 
 /* ---------- Counter ---------- */
 let count = 0, stage = "up", finished = false;
+const initialStage = () => mode === "pushups" ? "up" : "wait";
 function renderCount() {
   $("cnt").textContent = count;
   $("bar").style.width = Math.min(100, count / GOAL * 100) + "%";
+  $("bar").style.background = MODES[mode].color;
 }
+function renderMode() {
+  $("title").textContent = MODES[mode].title;
+  $("tip").textContent = MODES[mode].tip;
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  renderCount();
+}
+function setMode(m) {
+  if (m === mode) return;
+  if (running) stopCamera();
+  mode = m; count = 0; finished = false; stage = initialStage();
+  $("status").textContent = "Готово к старту";
+  renderMode(); haptic("selectionChanged");
+}
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
 function addRep() {
   if (finished) return;
   count++; renderCount(); haptic("impactOccurred", "medium");
@@ -228,25 +305,32 @@ function addRep() {
 }
 async function finish() {
   finished = true; stopCamera();
+  const which = mode;
   haptic("notificationOccurred", "success");
-  say("Отлично! Двадцать отжиманий выполнено. Поздравляю!");
+  say(MODES[which].done);
   $("status").textContent = "Готово! Цель выполнена 🎉";
-  await saveDay(fmt(new Date()), count);
+  await saveDay(fmt(new Date()), which);
   toast("Сохранено! Так держать 💪");
   setTimeout(() => showTab("cal"), 600);
 }
 $("btnPlus").onclick = () => { unlockSpeech(); addRep(); };
-$("btnReset").onclick = () => { count = 0; stage = "up"; finished = false; renderCount(); $("status").textContent = running ? "Счёт сброшен" : "Готово к старту"; haptic("impactOccurred", "light"); };
+$("btnReset").onclick = () => { count = 0; stage = initialStage(); finished = false; renderCount(); $("status").textContent = running ? "Счёт сброшен" : "Готово к старту"; haptic("impactOccurred", "light"); };
 
 /* ---------- Camera + MediaPipe Pose ---------- */
 const video = $("video"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 let pose = null, stream = null, running = false, angleEMA = null;
 
-function angle(a, b, c, ar) { // angle at b, correcting for aspect ratio
+function angle(a, b, c, ar) { // угол в точке b с поправкой на пропорции кадра
   const v1 = [(a.x - b.x) * ar, a.y - b.y], v2 = [(c.x - b.x) * ar, c.y - b.y];
   const dot = v1[0]*v2[0] + v1[1]*v2[1], m = Math.hypot(...v1) * Math.hypot(...v2);
   if (!m) return null;
   return Math.acos(Math.max(-1, Math.min(1, dot / m))) * 180 / Math.PI;
+}
+const visOf = (lm, t) => Math.min(lm[t[0]].visibility ?? 0, lm[t[1]].visibility ?? 0, lm[t[2]].visibility ?? 0);
+function drawChain(lm, t, w, h, color) {
+  ctx.strokeStyle = color; ctx.fillStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(lm[t[0]].x*w, lm[t[0]].y*h); ctx.lineTo(lm[t[1]].x*w, lm[t[1]].y*h); ctx.lineTo(lm[t[2]].x*w, lm[t[2]].y*h); ctx.stroke();
+  for (const i of t) { ctx.beginPath(); ctx.arc(lm[i].x*w, lm[i].y*h, 6, 0, 7); ctx.fill(); }
 }
 
 function onResults(res) {
@@ -256,23 +340,40 @@ function onResults(res) {
   ctx.clearRect(0, 0, w, h);
   const lm = res.poseLandmarks;
   if (!lm) { $("status").textContent = "Не вижу вас — отодвиньте телефон"; return; }
-  const arms = [[11,13,15],[12,14,16]], angles = [];
-  for (const [s,e,wr] of arms) {
-    const vis = Math.min(lm[s].visibility ?? 0, lm[e].visibility ?? 0, lm[wr].visibility ?? 0);
-    if (vis < 0.5) continue;
-    const a = angle(lm[s], lm[e], lm[wr], w / h);
-    if (a == null) continue;
-    angles.push(a);
-    ctx.strokeStyle = "#34c759"; ctx.fillStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(lm[s].x*w, lm[s].y*h); ctx.lineTo(lm[e].x*w, lm[e].y*h); ctx.lineTo(lm[wr].x*w, lm[wr].y*h); ctx.stroke();
-    for (const p of [lm[s], lm[e], lm[wr]]) { ctx.beginPath(); ctx.arc(p.x*w, p.y*h, 6, 0, 7); ctx.fill(); }
+  let cur = null;
+
+  if (mode === "pushups") {
+    const angles = [];
+    for (const t of [[11,13,15],[12,14,16]]) {
+      if (visOf(lm, t) < 0.5) continue;
+      const a = angle(lm[t[0]], lm[t[1]], lm[t[2]], w / h);
+      if (a == null) continue;
+      angles.push(a); drawChain(lm, t, w, h, COLOR_PUSH);
+    }
+    if (!angles.length) { $("status").textContent = "Руки не видны"; return; }
+    cur = angles.reduce((x, y) => x + y, 0) / angles.length;
+  } else {
+    // Пресс: берём сторону тела с лучшей видимостью (плечо-бедро-колено)
+    const sides = [[11,23,25],[12,24,26]];
+    const t = visOf(lm, sides[0]) >= visOf(lm, sides[1]) ? sides[0] : sides[1];
+    if (visOf(lm, t) < 0.5) { $("status").textContent = "Корпус и колени не видны"; return; }
+    cur = angle(lm[t[0]], lm[t[1]], lm[t[2]], w / h);
+    if (cur == null) return;
+    drawChain(lm, t, w, h, COLOR_ABS);
   }
-  if (!angles.length) { $("status").textContent = "Руки не видны"; return; }
-  const cur = angles.reduce((x, y) => x + y, 0) / angles.length;
+
   angleEMA = angleEMA == null ? cur : angleEMA * 0.6 + cur * 0.4;
-  $("status").textContent = `Угол локтя: ${Math.round(angleEMA)}° · ${stage === "up" ? "вверху" : "внизу"}`;
-  if (stage === "up" && angleEMA < DOWN_ANGLE) stage = "down";
-  else if (stage === "down" && angleEMA > UP_ANGLE) { stage = "up"; addRep(); }
+  const a = angleEMA;
+  if (mode === "pushups") {
+    $("status").textContent = `Угол локтя: ${Math.round(a)}° · ${stage === "up" ? "вверху" : "внизу"}`;
+    if (stage === "up" && a < PUSH_DOWN_ANGLE) stage = "down";
+    else if (stage === "down" && a > PUSH_UP_ANGLE) { stage = "up"; addRep(); }
+  } else {
+    const label = stage === "wait" ? "лягте на пол" : stage === "ready" ? "готов" : "наверху";
+    $("status").textContent = `Угол корпуса: ${Math.round(a)}° · ${label}`;
+    if (a > ABS_LYING_ANGLE) stage = "ready";                       // лёжа — готов к повтору
+    else if (stage === "ready" && a < ABS_CRUNCH_ANGLE) { stage = "crunched"; addRep(); } // +1 в момент подъёма
+  }
 }
 
 async function frameLoop() {
@@ -302,7 +403,7 @@ async function startCamera() {
     pose.onResults(onResults);
     $("status").textContent = "Загружаю модель…";
   }
-  running = true; stage = "up"; angleEMA = null;
+  running = true; stage = initialStage(); angleEMA = null;
   $("btnStart").textContent = "Стоп"; $("btnStart").className = "stop";
   frameLoop();
 }
@@ -327,17 +428,21 @@ function renderCalendar() {
   for (let i = 0; i < first; i++) html += "<div></div>";
   for (let d = 1; d <= days; d++) {
     const ds = `${viewY}-${pad(viewM+1)}-${pad(d)}`;
-    html += `<div class="d${done[ds] ? " done" : ""}${ds === today ? " today" : ""}">${d}</div>`;
+    const r = done[ds], NEUTRAL = "rgba(128,128,128,.22)";
+    const left = r && r.pushups ? COLOR_PUSH : NEUTRAL, right = r && r.abs ? COLOR_ABS : NEUTRAL;
+    const bg = r && (r.pushups || r.abs) ? ` style="background:linear-gradient(90deg,${left} 50%,${right} 50%)"` : "";
+    html += `<div class="d${bg ? " any" : ""}${ds === today ? " today" : ""}"${bg}>${d}</div>`;
   }
   $("grid").innerHTML = html;
   // stats
   const dates = Object.keys(done);
-  $("stDays").textContent = dates.length;
-  $("stTotal").textContent = dates.reduce((s, k) => s + done[k], 0);
+  $("stPush").textContent = dates.filter(k => done[k].pushups).length * GOAL;
+  $("stAbs").textContent = dates.filter(k => done[k].abs).length * GOAL;
   let cur = new Date(); cur.setHours(12);
-  if (!done[fmt(cur)]) cur.setDate(cur.getDate() - 1);
+  const any = d => { const r = done[fmt(d)]; return !!(r && (r.pushups || r.abs)); };
+  if (!any(cur)) cur.setDate(cur.getDate() - 1);
   let streak = 0;
-  while (done[fmt(cur)]) { streak++; cur.setDate(cur.getDate() - 1); }
+  while (any(cur)) { streak++; cur.setDate(cur.getDate() - 1); }
   $("stStreak").textContent = streak;
 }
 function shiftMonth(n) { const d = new Date(viewY, viewM + n, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCalendar(); haptic("selectionChanged"); }
@@ -372,9 +477,10 @@ $("btnSave").onclick = async () => {
 /* ---------- Init ---------- */
 (async function init() {
   const n = new Date(); viewY = n.getFullYear(); viewM = n.getMonth();
-  renderCount();
+  renderMode();
   const raw = await loadAll();
-  parseAll(raw); loadSettings(raw); renderCalendar();
+  const migrated = parseAll(raw); loadSettings(raw); renderCalendar();
+  if (migrated) persistAll(); // старые записи переписываем в новом формате
 })();
 </script>
 </body>
